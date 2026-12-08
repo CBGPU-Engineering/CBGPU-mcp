@@ -73,6 +73,19 @@ test('login stores private session, never password, refresh is serialized across
  if(process.platform!=='win32')assert.equal((await stat(api.file)).mode & 0o777,0o600);const session=await api.read();assert(!JSON.stringify(session).includes('never-store-this'));
  const other=new DeployAPI({file:api.file,fetcher:api.fetcher});await Promise.all([api.request('/projects'),other.request('/servers/projects')]);assert.equal(refresh,1);
 });
+test('password sign-in failures give login guidance without echoing the response or saving a session',async t=>{
+ const urls: string[]=[];
+ const api=await fixture(t,async url=>{
+  urls.push(url);
+  return json({error_code:'invalid_credentials',msg:'synthetic upstream detail'},400);
+ });
+ await assert.rejects(()=>api.login('test@example.com','synthetic-password'),{
+  status:400,
+  message:/^CBGPU did not accept that email or password\..*https:\/\/cbgpu\.com\/auth\/forgot-password\.$/,
+ });
+ assert.deepEqual(urls,['https://cbgpu.com/backend/auth/v1/token?grant_type=password']);
+ await assert.rejects(()=>stat(api.file),{code:'ENOENT'});
+});
 test('401 refreshes once; 403 and ambiguous network failure never retry a deployment',async t=>{
  let calls=0,refresh=0;const api=await fixture(t,async(url,options)=>{
   if(url.includes('refresh_token')){refresh++;return json({access_token:'new',refresh_token:'refresh2',expires_in:3600});}

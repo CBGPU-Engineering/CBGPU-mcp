@@ -32,6 +32,18 @@ export class DeployAPI implements DeploymentClient {
     if (response.status === 204 && response.ok) return {};
     const text = await response.text();
     let data; try { data = JSON.parse(text); } catch { throw new ApiError(response.status, 'CBGPU returned a non-JSON response. Check service availability.'); }
+    if (endpoint === '/backend/auth/v1/token?grant_type=password' && !response.ok) {
+      const code = data?.error_code ?? data?.code;
+      if (code === 'invalid_credentials') {
+        throw new ApiError(response.status, `CBGPU did not accept that email or password. Try the same email and CBGPU password in your browser, or reset it at ${this.base}/auth/forgot-password.`);
+      }
+      if (code === 'email_not_confirmed') {
+        throw new ApiError(response.status, 'Confirm your CBGPU email address before signing in.');
+      }
+      if (response.status === 400) {
+        throw new ApiError(response.status, `CBGPU could not sign you in. Check that you can sign in at ${this.base}/auth/login.`);
+      }
+    }
     if (!response.ok) throw new ApiError(response.status, response.status === 401 ? 'Login expired or account unavailable. Run cbgpu-deploy-mcp login.' : response.status === 403 ? 'Your account does not have permission for this operation.' : response.status === 429 ? 'CBGPU rate limit reached. Wait before retrying.' : 'CBGPU request failed (' + response.status + '). Check the website project settings.');
     return data;
   }
